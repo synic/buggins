@@ -2,9 +2,12 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 	"go.uber.org/fx"
@@ -124,6 +127,10 @@ func startIpcService(bind string) func(
 			return nil, err
 		}
 
+		if err := removeStaleSocket(bind); err != nil {
+			return nil, err
+		}
+
 		lis, err := net.Listen("unix", bind)
 
 		if err != nil {
@@ -150,6 +157,28 @@ func startIpcService(bind string) func(
 
 		return service, nil
 	}
+}
+
+// removeStaleSocket removes a leftover unix socket file (e.g. from a process
+// that was killed before it could clean up). If something is still listening
+// on the socket, an error is returned instead.
+func removeStaleSocket(path string) error {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	conn, err := net.DialTimeout("unix", path, time.Second)
+	if err == nil {
+		conn.Close()
+		return fmt.Errorf("ipc socket %s is in use by another process", path)
+	}
+
+	logger.Info("removing stale ipc socket", "path", path)
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("unable to remove stale ipc socket %s: %w", path, err)
+	}
+
+	return nil
 }
 
 func provideIpcService(bind string) fx.Option {

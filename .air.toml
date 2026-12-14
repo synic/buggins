@@ -3,7 +3,7 @@ tmp_dir = ".tmp"
 
 [build]
   args_bin = ["start", "--start-ipc"]
-  bin = "./bin/bot-debug"
+  entrypoint = ["./bin/bot-debug"]
   cmd = "go tool mage build:dev"
   delay = 500
   exclude_dir = ["logs", "bin"]
